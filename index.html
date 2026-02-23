@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Grammar City: A & AN Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;700;900&display=swap');
+        
+        body {
+            font-family: 'Roboto', sans-serif;
+            overflow: hidden;
+            touch-action: none; /* Запрет свайпов и масштабирования пальцами на мобильных */
+            background-color: #000;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        /* --- СИСТЕМА МАСШТАБИРОВАНИЯ --- */
+        #game-container {
+            position: relative;
+            width: 1920px;
+            height: 1080px;
+            background-color: #87CEEB;
+            transform-origin: center center;
+            overflow: hidden;
+            box-shadow: 0 0 50px rgba(0,0,0,0.8);
+        }
+
+        /* --- ЭФФЕКТЫ --- */
+        @keyframes puff {
+            0% { transform: scale(0.5); opacity: 0.8; }
+            100% { transform: scale(2) translateX(-50px); opacity: 0; }
+        }
+        .exhaust-fume {
+            position: absolute;
+            width: 15px; height: 15px;
+            background: #cbd5e1;
+            border-radius: 50%;
+            z-index: 1;
+            animation: puff 1s ease-out infinite;
+        }
+
+        @keyframes sparklePop {
+            0% { transform: translate(0, 0) scale(1); opacity: 1; }
+            100% { transform: translate(var(--tx), var(--ty)) scale(0); opacity: 0; }
+        }
+        .sparkle {
+            position: absolute;
+            width: 8px; height: 8px;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 100;
+            animation: sparklePop 0.6s ease-out forwards;
+        }
+
+        /* --- МАШИНЫ --- */
+        @keyframes driveRight { from { transform: translateX(-600px); } to { transform: translateX(2000px); } }
+        @keyframes driveLeftTransform { from { transform: translateX(2000px) scaleX(-1); } to { transform: translateX(-600px) scaleX(-1); } }
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        
+        @keyframes shakeErr {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+        .shake-error {
+            animation: shakeErr 0.4s ease-in-out;
+            border-color: #ef4444 !important; background-color: #fee2e2 !important;
+        }
+        
+        @keyframes scorePop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.5); color: #16a34a; }
+            100% { transform: scale(1); }
+        }
+        .score-anim { animation: scorePop 0.3s ease-out; }
+
+        .move-right { animation: driveRight 5.3s linear forwards; }
+        .move-left { animation: driveLeftTransform 5.3s linear forwards; }
+
+        .game-object { position: absolute; cursor: pointer; z-index: 20; user-select: none; }
+        .game-object:active { transform: scale(0.95); }
+
+        .object-label {
+            position: absolute; top: -65px; left: 50%; transform: translateX(-50%);
+            background: rgba(0,0,0,0.85); color: white;
+            padding: 10px 40px; border-radius: 20px;
+            font-weight: bold; font-size: 4rem; z-index: 30;
+            white-space: nowrap; pointer-events: none; 
+            border: 6px solid white; box-shadow: 0 4px 8px rgba(0,0,0,0.5);
+            transition: all 0.2s;
+        }
+        .move-right .object-label { left: 50%; transform: translateX(-50%); }
+        .move-left .object-label { left: 45%; transform: translateX(50%) scaleX(-1); }
+
+        /* --- ФОН --- */
+        .city-background {
+            position: absolute; bottom: 300px; left: 0; width: 100%; height: calc(100% - 300px);
+            background-image: url('https://george-stone-pax.github.io/my-game-assets/Generated image 1 (4).png');
+            background-size: cover; background-position: center bottom; z-index: 5;
+        }
+
+        .car-container { position: relative; width: 510px; height: auto; }
+        .car-body { width: 100%; display: block; position: relative; z-index: 10; pointer-events: none;}
+        .car-shadow {
+            position: absolute; bottom: 110px; left: 50px; width: 80%; height: 30px;
+            background: rgba(0,0,0,0.4); border-radius: 50%; z-index: 4; filter: blur(5px);
+        }
+        .wheel {
+            position: absolute; width: 90px; height: 90px;
+            background: radial-gradient(circle, #333 30%, #111 31%);
+            border: 9px solid #222; border-radius: 50%; z-index: 5; 
+            animation: spin 0.2s linear infinite; bottom: 114px;
+        }
+        .wheel::after { content: ''; position: absolute; top: 50%; left: 0; width: 100%; height: 6px; background: #888; transform: translateY(-50%); }
+        .wheel::before { content: ''; position: absolute; left: 50%; top: 0; height: 100%; width: 6px; background: #888; transform: translateX(-50%); }
+        .wheel.left { left: 63px; }
+        .wheel.right { right: 63px; }
+
+        /* --- ДОРОГА --- */
+        .road-container {
+            position: absolute; bottom: 0; width: 100%; height: 300px;
+            background-color: #374151; border-top: 10px solid #9ca3af;
+            display: flex; flex-direction: column; z-index: 10;
+        }
+        .road-dashed-line {
+            position: absolute; top: 50%; left: 0; width: 100%; height: 8px;
+            transform: translateY(-50%);
+            background-image: linear-gradient(90deg, #facc15 50%, transparent 50%);
+            background-size: 100px 100%; opacity: 0.7;
+        }
+
+        .fade-in { animation: fadeIn 0.5s ease-out forwards; }
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
+
+        /* Кастомный ползунок */
+        input[type=range] { -webkit-appearance: none; background: transparent; }
+        input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; height: 16px; width: 16px; border-radius: 50%; background: #3b82f6; cursor: pointer; margin-top: -6px; }
+        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 4px; cursor: pointer; background: #cbd5e1; border-radius: 2px; }
+
+        .paused * { animation-play-state: paused !important; }
+    </style>
+</head>
+<body>
+
+<!-- АУДИО -->
+<audio id="audio-wrong" src="https://george-stone-pax.github.io/my-game-assets/dodgeball.mp3"></audio>
+<audio id="audio-right" src="https://george-stone-pax.github.io/my-game-assets/rightanswer-95219.mp3"></audio>
+<audio id="audio-bgm" src="https://george-stone-pax.github.io/my-game-assets/Aylex%20-%20Back%20To%20Life%20(freetouse.com).mp3" loop></audio>
+
+<!-- ГЛАВНЫЙ КОНТЕЙНЕР (1920x1080) -->
+<div id="game-container">
+    
+    <!-- ПАНЕЛЬ УПРАВЛЕНИЯ -->
+    <div class="absolute top-4 right-4 z-[999] flex items-center gap-4 bg-white/90 p-3 rounded-full shadow-lg backdrop-blur">
+        <div class="flex items-center gap-2">
+            <span class="text-xl">🔊</span>
+            <input type="range" id="volume-slider" min="0" max="1" step="0.05" value="0.3" class="w-24">
+        </div>
+        <button onclick="toggleFullScreen()" class="bg-blue-600 hover:bg-blue-700 text-white rounded-full p-2 w-12 h-12 flex items-center justify-center text-2xl shadow-md transition transform hover:scale-105">
+            ⛶
+        </button>
+    </div>
+
+    <!-- ФОН (ГОРОД) -->
+    <div class="city-background"></div>
+
+    <!-- ТЕОРИЯ (ЭКРАН СТАРТА) -->
+    <div id="theory-screen" class="absolute inset-0 z-50 bg-sky-100 flex flex-col items-center justify-center p-8 overflow-y-auto">
+        <div class="bg-white max-w-5xl w-full rounded-3xl shadow-2xl p-10 fade-in border-4 border-white/50">
+            <h1 class="text-5xl font-black text-slate-800 text-center mb-8 uppercase tracking-wide">Грамматический Город: A / AN</h1>
+            
+            <div class="grid grid-cols-2 gap-8 mb-10">
+                <!-- БЛОК 1: A -->
+                <div class="bg-white p-8 rounded-2xl shadow-lg border-t-8 border-green-500">
+                    <h2 class="text-4xl font-bold text-green-700 mb-6 flex items-center">Артикль "A"</h2>
+                    <p class="text-gray-600 mb-4 text-xl">Ставится перед словами, которые начинаются с <b>СОГЛАСНОГО ЗВУКА</b>.</p>
+                    <ul class="space-y-4 text-slate-700 text-xl">
+                        <li class="bg-green-50 p-4 rounded-xl shadow-inner">
+                            <strong class="text-green-800 text-2xl">A + Согласный звук</strong><br>
+                            <span class="text-2xl mt-2 block"><i><b>a</b> car, <b>a</b> dog, <b>a</b> house, <b>a</b> big apple.</i></span>
+                        </li>
+                        <li class="bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded-xl mt-4">
+                            <strong class="text-yellow-800">⚠️ Исключение "U":</strong><br>
+                            Если буква 'U' читается как [йу] (согласный звук J), ставим A!<br>
+                            <i><b>a</b> university, <b>a</b> unicorn.</i>
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- БЛОК 2: AN -->
+                <div class="bg-white p-8 rounded-2xl shadow-lg border-t-8 border-blue-500">
+                    <h2 class="text-4xl font-bold text-blue-700 mb-6 flex items-center">Артикль "AN"</h2>
+                    <p class="text-gray-600 mb-4 text-xl">Ставится перед словами, которые начинаются с <b>ГЛАСНОГО ЗВУКА</b> (чтобы было удобно произносить).</p>
+                    <ul class="space-y-4 text-slate-700 text-xl">
+                        <li class="bg-blue-50 p-4 rounded-xl shadow-inner">
+                            <strong class="text-blue-800 text-2xl">An + Гласный звук</strong><br>
+                            <span class="text-2xl mt-2 block"><i><b>an</b> apple, <b>an</b> orange, <b>an</b> egg, <b>an</b> old car.</i></span>
+                        </li>
+                        <li class="bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded-xl mt-4">
+                            <strong class="text-yellow-800">⚠️ Исключение "H":</strong><br>
+                            Если 'H' в начале слова не читается (немая), звук гласный, ставим AN!<br>
+                            <i><b>an</b> hour, <b>an</b> honest man.</i>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="flex flex-col items-center gap-6">
+                <button id="unlock-btn" onclick="unlockGame()" class="bg-orange-100 hover:bg-orange-200 text-orange-800 border-2 border-orange-400 text-2xl font-bold py-4 px-10 rounded-full transition transform hover:scale-105 shadow-md">
+                    ✅ Я внимательно изучил(а) теорию!
+                </button>
+
+                <button id="start-btn" onclick="startGame()" disabled class="opacity-50 cursor-not-allowed bg-gradient-to-r from-blue-600 to-blue-500 text-white text-3xl font-black py-5 px-20 rounded-full shadow-xl transform transition ring-4 ring-blue-200 flex items-center gap-4">
+                    <span>🔒 Начать Игру</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- UI ИГРЫ -->
+    <div id="game-ui" class="hidden absolute top-0 left-0 w-full p-8 z-40 flex justify-between items-start pointer-events-none">
+        <div class="bg-white/95 border-b-8 border-slate-300 px-12 py-6 rounded-3xl shadow-2xl pointer-events-auto min-w-[500px] text-center backdrop-blur-sm mx-auto mt-4">
+            <div id="level-indicator" class="text-2xl font-bold text-green-600 uppercase tracking-wider mb-2">Уровень 1</div>
+            <h2 id="question-text" class="text-6xl font-black text-slate-800 drop-shadow-sm">Loading...</h2>
+        </div>
+        <div class="absolute top-10 left-10 text-slate-800 font-black bg-white/90 px-8 py-4 rounded-full text-3xl shadow-2xl backdrop-blur-sm border-4 border-blue-200 pointer-events-auto">
+            Счет: <span id="score-val" class="text-blue-600 text-4xl">0</span> <span class="text-xl text-gray-500">/ 20</span>
+        </div>
+    </div>
+
+    <!-- ДОРОГА -->
+    <div class="road-container" id="road-area">
+        <div class="road-dashed-line"></div>
+        <div id="road-lane-1" class="w-full h-1/2 relative border-b border-white/10"></div>
+        <div id="road-lane-2" class="w-full h-1/2 relative"></div>
+    </div>
+
+    <!-- ИНСТРУКЦИЯ К УРОВНЮ -->
+    <div id="how-to-play-modal" class="hidden absolute inset-0 z-[100] flex items-center justify-center bg-black/80">
+        <div class="bg-white p-10 rounded-3xl shadow-2xl text-center fade-in border-8 border-blue-400 max-w-2xl w-full">
+            <h2 class="text-5xl font-black text-slate-800 mb-6 uppercase">Как играть?</h2>
+            <div id="how-to-text" class="text-3xl text-gray-700 mb-10 leading-relaxed font-medium"></div>
+            <button onclick="startLevelSpawns()" class="w-full bg-green-500 hover:bg-green-600 text-white font-black text-3xl py-5 px-8 rounded-2xl shadow-xl transition transform hover:scale-105 active:scale-95">
+                Поехали! 🚗
+            </button>
+        </div>
+    </div>
+
+    <!-- ОКНО ОШИБКИ -->
+    <div id="error-modal" class="hidden absolute inset-0 z-[150] flex items-center justify-center bg-red-900/80 backdrop-blur-sm">
+        <div class="bg-white p-10 rounded-3xl shadow-2xl text-center fade-in border-8 border-red-500 max-w-3xl w-full">
+            <div class="text-7xl mb-4">❌</div>
+            <h2 class="text-5xl font-black text-red-600 mb-6 uppercase">Ошибка!</h2>
+            <div class="bg-red-50 p-6 rounded-2xl mb-8">
+                <p class="text-3xl text-slate-800 mb-4 font-bold">Правильный ответ: <span id="error-correct" class="text-green-600"></span></p>
+                <p id="error-explanation" class="text-2xl text-gray-700 leading-relaxed"></p>
+            </div>
+            <button onclick="resumeAfterError()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-black text-3xl py-5 px-8 rounded-2xl shadow-xl transition transform hover:scale-105 active:scale-95">
+                Понятно, продолжаю!
+            </button>
+        </div>
+    </div>
+
+    <!-- РЕЗУЛЬТАТЫ -->
+    <div id="result-screen" class="hidden absolute inset-0 z-[200] bg-black/90 flex flex-col items-center justify-center p-8">
+        <div class="bg-white p-12 rounded-3xl text-center max-w-2xl w-full border-8 border-blue-400 shadow-[0_0_100px_rgba(59,130,246,0.5)]">
+            <h2 class="text-6xl font-black text-slate-800 mb-6">ФИНИШ!</h2>
+            <div class="mb-8"><div class="text-8xl font-black text-blue-600"><span id="final-score">0</span><span class="text-4xl text-gray-400">/20</span></div></div>
+            <p id="final-verdict" class="text-4xl font-black text-center mb-8">Result</p>
+            
+            <div id="secret-word-container" class="hidden mb-8">
+                <button onclick="showSecretWord()" class="w-full py-5 bg-gradient-to-r from-yellow-400 to-yellow-600 text-white text-3xl font-black rounded-2xl shadow-xl hover:scale-105 transition transform border-4 border-yellow-200 animate-pulse">
+                    🎁 Показать СЕКРЕТНОЕ СЛОВО
+                </button>
+                <div id="secret-word-text" class="hidden mt-6 text-5xl font-black text-yellow-600 bg-yellow-100 py-6 rounded-2xl border-4 border-yellow-400">
+                    Cloudy - Облачно
+                </div>
+            </div>
+
+            <div class="flex gap-4">
+                <button onclick="showCriteria()" class="flex-1 py-5 bg-slate-200 text-slate-800 text-2xl font-bold rounded-2xl hover:bg-slate-300 transition">Критерии оценки</button>
+                <button onclick="location.reload()" class="flex-1 py-5 bg-blue-600 text-white text-2xl font-bold rounded-2xl hover:bg-blue-700 transition">В начало</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- КРИТЕРИИ ОЦЕНКИ -->
+    <div id="criteria-modal" class="hidden absolute inset-0 z-[250] flex items-center justify-center bg-black/80">
+        <div class="bg-white p-10 rounded-3xl text-center max-w-xl w-full border-4 border-slate-400">
+            <h2 class="text-4xl font-black text-slate-800 mb-6">Критерии оценки</h2>
+            <ul class="text-2xl text-left space-y-4 mb-8">
+                <li class="bg-green-100 p-4 rounded-xl"><b>«5»</b>: 17 - 20 баллов (85-100%)</li>
+                <li class="bg-blue-100 p-4 rounded-xl"><b>«4»</b>: 14 - 16 баллов (70-84%)</li>
+                <li class="bg-yellow-100 p-4 rounded-xl"><b>«3»</b>: 10 - 13 баллов (50-69%)</li>
+                <li class="bg-red-100 p-4 rounded-xl"><b>«2»</b>: 0 - 9 баллов (<50%)</li>
+            </ul>
+            <button onclick="hideCriteria()" class="w-full py-4 bg-slate-800 text-white text-2xl font-bold rounded-xl hover:bg-slate-900 transition">Закрыть</button>
+        </div>
+    </div>
+
+    <!-- МОДАЛКА ПЕРЕХОДА МЕЖДУ УРОВНЯМИ -->
+    <div id="level-transition-modal" class="hidden absolute inset-0 z-50 flex items-center justify-center bg-black/60 pointer-events-none">
+        <div class="bg-white p-10 rounded-3xl shadow-2xl text-center fade-in pointer-events-auto border-8 border-yellow-400 max-w-xl w-full">
+            <h2 id="modal-title" class="text-5xl font-black text-slate-800 mb-4">Уровень Пройден!</h2>
+            <p class="text-gray-600 mb-8 text-2xl">Текущий счет: <span id="modal-score" class="font-bold text-blue-600 text-3xl">0</span></p>
+            
+            <button onclick="nextLevel()" class="w-full bg-green-500 hover:bg-green-600 text-white font-black text-3xl py-5 px-8 rounded-2xl shadow-xl transition transform hover:scale-105">
+                Следующий уровень ➡
+            </button>
+        </div>
+    </div>
+
+</div> <!-- Конец game-container -->
+
+<script>
+    // --- ЗАПРЕТ СКРОЛЛА КЛАВИАТУРОЙ ---
+    window.addEventListener('keydown', function(e) {
+        if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].indexOf(e.code) > -1) {
+            e.preventDefault();
+        }
+    }, false);
+
+    // --- МАСШТАБИРОВАНИЕ ---
+    function resizeGame() {
+        const container = document.getElementById('game-container');
+        const scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+        container.style.transform = `scale(${scale})`;
+    }
+    window.addEventListener('resize', resizeGame);
+    resizeGame();
+
+    // --- ПОЛНОЭКРАННЫЙ РЕЖИМ ---
+    function toggleFullScreen() {
+        if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch(err => {
+                console.log(`Error attempting to enable fullscreen: ${err.message} (${err.name})`);
+            });
+        } else {
+            if (document.exitFullscreen) {
+                document.exitFullscreen();
+            }
+        }
+    }
+
+    // --- ЗВУКИ И ГРОМКОСТЬ ---
+    const audioBgm = document.getElementById('audio-bgm');
+    const audioRight = document.getElementById('audio-right');
+    const audioWrong = document.getElementById('audio-wrong');
+    const volumeSlider = document.getElementById('volume-slider');
+
+    audioBgm.volume = 0.3;
+    audioRight.volume = 0.3;
+    audioWrong.volume = 0.3;
+
+    volumeSlider.addEventListener('input', (e) => {
+        const vol = e.target.value;
+        audioBgm.volume = vol;
+        audioRight.volume = vol;
+        audioWrong.volume = vol;
+    });
+
+    function playSound(type) {
+        if (type === 'right') {
+            audioRight.currentTime = 0;
+            audioRight.play().catch(()=>{});
+        } else if (type === 'wrong') {
+            audioWrong.currentTime = 0;
+            audioWrong.play().catch(()=>{});
+        }
+    }
+
+    const carImageSrc = "https://george-stone-pax.github.io/my-game-assets/pngwing.com (3).png";
+
+    // --- ВОПРОСЫ (ТОЛЬКО A/AN) ---
+    // Уровень 1: Базовые согласные/гласные
+    const level1Pool = [
+        { text: "I have ___ cat.", answer: "a", explanation: "Слово 'cat' начинается с согласного звука [k]." },
+        { text: "It is ___ apple.", answer: "an", explanation: "Слово 'apple' начинается с гласного звука [æ]." },
+        { text: "She is ___ doctor.", answer: "a", explanation: "Профессии всегда с артиклем. 'doctor' начинается с согласного [d]." },
+        { text: "I see ___ egg.", answer: "an", explanation: "Слово 'egg' начинается с гласного звука [e]." },
+        { text: "He has ___ dog.", answer: "a", explanation: "Слово 'dog' начинается с согласного звука [d]." },
+        { text: "Give me ___ orange.", answer: "an", explanation: "Слово 'orange' начинается с гласного звука [ɒ]." },
+        { text: "It is ___ umbrella.", answer: "an", explanation: "Слово 'umbrella' начинается с гласного звука [ʌ]." },
+        { text: "I saw ___ elephant.", answer: "an", explanation: "Слово 'elephant' начинается с гласного звука [e]." },
+        { text: "This is ___ house.", answer: "a", explanation: "Слово 'house' начинается с согласного звука [h]." },
+        { text: "It is ___ book.", answer: "a", explanation: "Слово 'book' начинается с согласного звука [b]." },
+        { text: "She wants ___ ice cream.", answer: "an", explanation: "Слово 'ice cream' начинается с гласного звука [aɪ]." },
+        { text: "I need ___ phone.", answer: "a", explanation: "Слово 'phone' начинается с согласного звука [f]." },
+        { text: "He is ___ teacher.", answer: "a", explanation: "Профессия. 'teacher' начинается с согласного звука [t]." },
+        { text: "It is ___ insect.", answer: "an", explanation: "Слово 'insect' начинается с гласного звука [ɪ]." },
+        { text: "Buy ___ banana.", answer: "a", explanation: "Слово 'banana' начинается с согласного звука [b]." },
+        { text: "I have ___ bike.", answer: "a", explanation: "Слово 'bike' начинается с согласного звука [b]." },
+        { text: "Look at ___ bird.", answer: "a", explanation: "Слово 'bird' начинается с согласного звука [b]." },
+        { text: "It's ___ airplane.", answer: "an", explanation: "Слово 'airplane' начинается с гласного звука [eə]." },
+        { text: "Draw ___ tree.", answer: "a", explanation: "Слово 'tree' начинается с согласного звука [t]." },
+        { text: "Eat ___ onion.", answer: "an", explanation: "Слово 'onion' начинается с гласного звука [ʌ]." }
+    ];
+
+    // Уровень 2: Исключения (H, U) и Прилагательные
+    const level2Pool = [
+        { text: "He is ___ honest man.", answer: "an", explanation: "Слово 'honest' начинается с немой буквы 'h', поэтому первый звук — гласный [ɒ]." },
+        { text: "Wait ___ hour.", answer: "an", explanation: "Слово 'hour' начинается с немой 'h', первый звук — гласный [aʊə]." },
+        { text: "It is ___ university.", answer: "a", explanation: "Слово 'university' начинается с буквы 'U', которая читается как [j] (согласный 'йу')." },
+        { text: "I saw ___ unicorn.", answer: "a", explanation: "Слово 'unicorn' начинается с буквы 'U', которая читается как [j] (согласный 'йу')." },
+        { text: "She wears ___ uniform.", answer: "a", explanation: "Слово 'uniform' начинается с буквы 'U', которая читается как [j] (согласный 'йу')." },
+        { text: "He is ___ heir.", answer: "an", explanation: "Слово 'heir' (наследник) начинается с немой 'h', звук гласный [eə]." },
+        { text: "It is ___ honor.", answer: "an", explanation: "Слово 'honor' начинается с немой 'h', звук гласный [ɒ]." },
+        { text: "It is ___ European car.", answer: "a", explanation: "Слово 'European' начинается со звука [j] (йу), это согласный звук!" },
+        { text: "I need ___ unique gift.", answer: "a", explanation: "Слово 'unique' начинается с буквы 'U', которая читается как [j] (согласный 'йу')." },
+        { text: "We found ___ MP3 player.", answer: "an", explanation: "Буква 'M' в аббревиатуре читается как [em], то есть начинается с гласного звука!" },
+        { text: "It's ___ useful tool.", answer: "a", explanation: "Слово 'useful' начинается со звука [j] (согласный 'йу')." },
+        { text: "He has ___ x-ray.", answer: "an", explanation: "Буква 'X' читается как [eks], начинается с гласного звука!" },
+        { text: "She is ___ FBI agent.", answer: "an", explanation: "Буква 'F' читается как [ef], начинается с гласного звука." },
+        { text: "It's ___ UFO.", answer: "a", explanation: "Аббревиатура UFO читается как [juː...], начинается с согласного [j]." },
+        { text: "___ honest mistake.", answer: "an", explanation: "'honest' начинается с гласного звука [ɒ] (h не читается)." },
+        { text: "___ one-way street.", answer: "a", explanation: "Слово 'one' читается как [wʌn], первый звук — согласный [w]." },
+        { text: "It's ___ half hour.", answer: "a", explanation: "Слово 'half' начинается с произносимой 'h' [h], это согласный звук." },
+        { text: "___ united team.", answer: "a", explanation: "Слово 'united' начинается со звука [j] (согласный 'йу')." },
+        { text: "___ SOS message.", answer: "an", explanation: "Буква 'S' читается как [es], начинается с гласного звука." },
+        { text: "___ usual day.", answer: "a", explanation: "Слово 'usual' начинается со звука [j] (согласный 'йу')." },
+        { text: "She is ___ beautiful girl.", answer: "a", explanation: "Артикль относится к 'girl', но ставится перед 'beautiful', которое начинается с согласного [b]." },
+        { text: "It's ___ old house.", answer: "an", explanation: "Слово 'old' начинается с гласного звука [əʊ]." },
+        { text: "I have ___ red apple.", answer: "a", explanation: "Артикль стоит перед 'red', которое начинается с согласного [r]." },
+        { text: "He is ___ amazing actor.", answer: "an", explanation: "Слово 'amazing' начинается с гласного звука [ə]." },
+        { text: "We need ___ big umbrella.", answer: "a", explanation: "Артикль стоит перед 'big', которое начинается с согласного [b]." },
+        { text: "It's ___ ugly sweater.", answer: "an", explanation: "Слово 'ugly' начинается с гласного звука [ʌ]." },
+        { text: "I bought ___ expensive car.", answer: "an", explanation: "Слово 'expensive' начинается с гласного звука [ɪ]." },
+        { text: "She has ___ new phone.", answer: "a", explanation: "Слово 'new' начинается с согласного звука [n]." },
+        { text: "He is ___ interesting man.", answer: "an", explanation: "Слово 'interesting' начинается с гласного звука [ɪ]." },
+        { text: "It is ___ cold day.", answer: "a", explanation: "Слово 'cold' начинается с согласного звука [k]." },
+        { text: "I want ___ green apple.", answer: "a", explanation: "Слово 'green' начинается с согласного звука [g]." },
+        { text: "This is ___ empty box.", answer: "an", explanation: "Слово 'empty' начинается с гласного звука [e]." },
+        { text: "He is ___ angry dog.", answer: "an", explanation: "Слово 'angry' начинается с гласного звука [æ]." },
+        { text: "She gave me ___ bad idea.", answer: "a", explanation: "Слово 'bad' начинается с согласного звука [b]." },
+        { text: "It's ___ awesome game.", answer: "an", explanation: "Слово 'awesome' начинается с гласного звука [ɔː]." },
+        { text: "We saw ___ huge elephant.", answer: "a", explanation: "Слово 'huge' начинается с согласного звука [h]." },
+        { text: "I found ___ easy job.", answer: "an", explanation: "Слово 'easy' начинается с гласного звука [iː]." },
+        { text: "He is ___ tall boy.", answer: "a", explanation: "Слово 'tall' начинается с согласного звука [t]." },
+        { text: "It's ___ awful weather.", answer: "an", explanation: "Слово 'awful' начинается с гласного звука [ɔː]." },
+        { text: "She is ___ smart student.", answer: "a", explanation: "Слово 'smart' начинается с согласного звука [s]." }
+    ];
+
+    let currentLevel = 1;
+    let currentQuestions = [];
+    let currentQIndex = 0;
+    let score = 0;
+    let gameActive = false;
+    let spawnTimer;
+    
+    // Спавн машин
+    const SPAWN_RATE = 3500; 
+
+    function getRandomQuestions(pool, count) {
+        const shuffled = [...pool].sort(() => 0.5 - Math.random());
+        return shuffled.slice(0, count);
+    }
+
+    function unlockGame() {
+        document.getElementById('unlock-btn').classList.add('hidden');
+        const startBtn = document.getElementById('start-btn');
+        startBtn.disabled = false;
+        startBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+        startBtn.classList.add('hover:scale-105', 'hover:bg-blue-700');
+        startBtn.innerHTML = `<span>🚀 Начать Игру</span>`;
+    }
+
+    function startGame() {
+        // Включаем фоновую музыку при старте
+        audioBgm.play().catch(()=>{});
+
+        document.getElementById('theory-screen').classList.add('hidden');
+        document.getElementById('game-ui').classList.remove('hidden');
+        
+        currentLevel = 1;
+        score = 0;
+        
+        startLevelPrepare(level1Pool);
+    }
+
+    function startLevelPrepare(pool) {
+        currentQuestions = getRandomQuestions(pool, 10); // РОВНО 10 ВОПРОСОВ
+        currentQIndex = 0;
+        
+        updateLevelUI();
+        updateQuestion();
+        
+        showInstructions();
+    }
+
+    function showInstructions() {
+        gameActive = false;
+        clearInterval(spawnTimer);
+        
+        const modal = document.getElementById('how-to-play-modal');
+        const textEl = document.getElementById('how-to-text');
+        
+        if (currentLevel === 1) {
+            textEl.innerHTML = `
+                Уровень 1: Полегче (База).<br>
+                Нажми на машину с артиклем <b>A</b>, если слово начинается с согласного звука.<br>
+                Нажми на машину с <b>AN</b>, если с гласного.
+            `;
+        } else {
+            textEl.innerHTML = `
+                Уровень 2: Посложнее (Исключения и Прилагательные)! 🚨<br>
+                Следи за словами на <b>H</b> (hour, honest) и <b>U</b> (university) — звук может не совпадать с буквой!<br>
+                А также помни: артикль ставится перед <b>прилагательным</b> (an old car).
+            `;
+        }
+        
+        modal.classList.remove('hidden');
+    }
+
+    function startLevelSpawns() {
+        document.getElementById('how-to-play-modal').classList.add('hidden');
+        gameActive = true;
+        
+        clearInterval(spawnTimer);
+        spawnTimer = setInterval(spawnCar, SPAWN_RATE);
+    }
+
+    function updateLevelUI() {
+        const ind = document.getElementById('level-indicator');
+        let text = "", color = "";
+        
+        if (currentLevel === 1) { text = "УРОВЕНЬ 1: БАЗА (ПОЛЕГЧЕ)"; color = "text-green-600"; }
+        else { text = "УРОВЕНЬ 2: ИСКЛЮЧЕНИЯ (ПОСЛОЖНЕЕ)"; color = "text-orange-600"; }
+        
+        ind.innerText = text;
+        ind.className = `text-2xl font-bold uppercase tracking-wider mb-2 ${color}`;
+    }
+
+    function updateQuestion() {
+        if (currentQIndex >= currentQuestions.length) {
+            showLevelTransition();
+            return;
+        }
+        const q = currentQuestions[currentQIndex];
+        document.getElementById('question-text').innerText = q.text;
+        document.getElementById('score-val').innerText = score;
+    }
+
+    function showLevelTransition() {
+        gameActive = false;
+        clearInterval(spawnTimer);
+        
+        // Очищаем дорогу
+        document.getElementById('road-lane-1').innerHTML = '';
+        document.getElementById('road-lane-2').innerHTML = '';
+
+        if (currentLevel >= 2) {
+            finishGameEarly();
+            return;
+        }
+
+        document.getElementById('modal-score').innerText = score;
+        document.getElementById('level-transition-modal').classList.remove('hidden');
+    }
+
+    function nextLevel() {
+        document.getElementById('level-transition-modal').classList.add('hidden');
+        currentLevel++;
+        
+        if (currentLevel === 2) startLevelPrepare(level2Pool);
+    }
+
+    function finishGameEarly() {
+        document.getElementById('level-transition-modal').classList.add('hidden');
+        document.getElementById('game-ui').classList.add('hidden');
+        document.getElementById('result-screen').classList.remove('hidden');
+        document.getElementById('final-score').innerText = score;
+        
+        const percent = score / 20; // Максимум 20 баллов (2 уровня * 10 вопросов)
+
+        let verdict = "", color = "";
+        let isExcellent = false;
+
+        if (percent >= 0.85) { verdict = "Оценка: 5 (Отлично!)"; color = "text-green-500"; isExcellent = true;}
+        else if (percent >= 0.70) { verdict = "Оценка: 4 (Хорошо)"; color = "text-blue-500"; }
+        else if (percent >= 0.50) { verdict = "Оценка: 3 (Удовлетворительно)"; color = "text-yellow-500"; }
+        else { verdict = "Оценка: 2 (Нужно повторить)"; color = "text-red-500"; }
+        
+        const finalVerdict = document.getElementById('final-verdict');
+        finalVerdict.innerText = verdict;
+        finalVerdict.className = `text-5xl font-black text-center mb-8 ${color}`;
+
+        if (isExcellent) {
+            document.getElementById('secret-word-container').classList.remove('hidden');
+        }
+    }
+
+    function showSecretWord() {
+        document.getElementById('secret-word-text').classList.remove('hidden');
+    }
+
+    function showCriteria() {
+        document.getElementById('criteria-modal').classList.remove('hidden');
+    }
+    
+    function hideCriteria() {
+        document.getElementById('criteria-modal').classList.add('hidden');
+    }
+
+    function handleAnswer(text, clickedElement) {
+        if(!gameActive) return;
+        
+        let currentQ = currentQuestions[currentQIndex];
+        let correct = currentQ.answer.toLowerCase();
+        
+        const qt = document.getElementById('question-text');
+        const scoreEl = document.getElementById('score-val');
+
+        if (text.toLowerCase() === correct) {
+            playSound('right');
+            score++;
+            scoreEl.innerText = score;
+            scoreEl.classList.remove('score-anim');
+            void scoreEl.offsetWidth; scoreEl.classList.add('score-anim');
+            qt.style.color = '#16a34a'; 
+
+            if(clickedElement) {
+                const rect = clickedElement.getBoundingClientRect();
+                // Масштабируем координаты искр обратно, чтобы они спавнились ровно на машине
+                const containerRect = document.getElementById('game-container').getBoundingClientRect();
+                const scale = containerRect.width / 1920;
+                const x = (rect.left - containerRect.left) / scale + rect.width / 2 / scale;
+                const y = (rect.top - containerRect.top) / scale + rect.height / 2 / scale;
+                
+                createSparkles(x, y);
+                clickedElement.remove();
+            }
+
+            setTimeout(() => {
+                qt.style.color = '#1e293b';
+                currentQIndex++;
+                updateQuestion();
+            }, 500);
+
+        } else {
+            playSound('wrong');
+            
+            // ПАУЗА ИГРЫ ПРИ ОШИБКЕ
+            gameActive = false;
+            clearInterval(spawnTimer);
+            document.getElementById('road-area').classList.add('paused');
+
+            qt.style.color = '#dc2626'; 
+            if(clickedElement) {
+                const target = clickedElement.querySelector('.object-label') || clickedElement;
+                target.classList.add('shake-error');
+            }
+
+            // Показываем окно объяснения
+            setTimeout(() => { 
+                qt.style.color = '#1e293b'; 
+                
+                document.getElementById('error-correct').innerText = currentQ.answer.toUpperCase();
+                document.getElementById('error-explanation').innerText = currentQ.explanation;
+                document.getElementById('error-modal').classList.remove('hidden');
+                
+                if(clickedElement) clickedElement.remove(); 
+            }, 500);
+        }
+    }
+
+    function resumeAfterError() {
+        document.getElementById('error-modal').classList.add('hidden');
+        document.getElementById('road-area').classList.remove('paused');
+        
+        currentQIndex++;
+        updateQuestion();
+        
+        gameActive = true;
+        spawnTimer = setInterval(spawnCar, SPAWN_RATE);
+    }
+
+    function createSparkles(x, y) {
+        const colors = ['#facc15', '#4ade80', '#60a5fa', '#f472b6', '#ffffff'];
+        for (let i = 0; i < 15; i++) {
+            const el = document.createElement('div');
+            el.className = 'sparkle';
+            el.style.left = x + 'px'; el.style.top = y + 'px';
+            el.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+            const angle = Math.random() * Math.PI * 2;
+            const dist = 50 + Math.random() * 80;
+            el.style.setProperty('--tx', (Math.cos(angle) * dist) + 'px');
+            el.style.setProperty('--ty', (Math.sin(angle) * dist) + 'px');
+            document.getElementById('game-container').appendChild(el);
+            setTimeout(() => el.remove(), 600);
+        }
+    }
+
+    function spawnCar() {
+        if (!gameActive) return;
+        
+        // Машины теперь привозят ТОЛЬКО a или an
+        const options = ['a', 'an'];
+        const text = options[Math.floor(Math.random() * options.length)];
+        
+        const el = document.createElement('div');
+        el.className = 'game-object';
+        let html = `
+            <div class="car-container">
+                <div class="object-label">${text.toUpperCase()}</div>
+                <img src="${carImageSrc}" class="car-body" alt="car">
+                <div class="exhaust-fume" style="bottom: 115px; left: 10px; animation-delay: 0s;"></div>
+                <div class="exhaust-fume" style="bottom: 120px; left: 5px; animation-delay: 0.5s;"></div>
+                <div class="car-shadow"></div>
+                <div class="wheel left"></div>
+                <div class="wheel right"></div>
+            </div>
+        `;
+        el.innerHTML = html;
+        const lane = Math.random() > 0.5 ? 1 : 2;
+        if (lane === 1) {
+            el.classList.add('move-left');
+            el.style.top = '-150px'; 
+            document.getElementById('road-lane-1').appendChild(el);
+        } else {
+            el.classList.add('move-right');
+            el.style.top = '-160px'; 
+            document.getElementById('road-lane-2').appendChild(el);
+        }
+        el.onclick = () => handleAnswer(text, el);
+        el.addEventListener('animationend', () => el.remove());
+    }
+
+</script>
+</body>
+</html>
